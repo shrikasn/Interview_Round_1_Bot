@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8"><title>Interview Bot</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',sans-serif;background:#0d0d1a;color:#eee;min-height:100vh}
+
+#S1{max-width:480px;margin:60px auto;padding:32px;background:#13132b;border:1px solid #2a2a50;border-radius:16px}
+#S1 h2{color:#a78bfa;text-align:center;margin-bottom:24px;font-size:1.3rem;letter-spacing:.5px}
+label{display:block;font-size:.78rem;color:#8888bb;margin:12px 0 4px;text-transform:uppercase;letter-spacing:.4px}
+input[type=file],textarea,select{width:100%;padding:9px 12px;background:#1a1a35;border:1px solid #333360;border-radius:8px;color:#ddd;font-size:.88rem}
+button{padding:11px 20px;background:#5c3ddb;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:.9rem;font-weight:600}
+button:disabled{background:#2a2a40;color:#555;cursor:not-allowed}
+#ss{font-size:.78rem;color:#6666aa;text-align:center;margin-top:10px}
+
+#S2{display:none;height:100vh}
+.layout{display:flex;height:100vh}
+
+.left{width:320px;min-width:320px;background:#0a0a18;border-right:1px solid #1e1e40;display:flex;flex-direction:column;padding:20px 18px;gap:10px}
+.left h3{color:#a78bfa;font-size:.95rem;letter-spacing:.5px}
+#cur-q{background:#13132b;border-left:3px solid #5c3ddb;padding:12px;border-radius:6px;font-size:.88rem;line-height:1.65;color:#ccc;min-height:76px}
+#prog-wrap{background:#1a1a35;border-radius:4px;height:3px}
+#prog{height:3px;background:#5c3ddb;border-radius:4px;transition:width .4s;width:0%}
+#mb{width:60px;height:60px;border-radius:50%;background:#1a1a35;border:2px solid #5c3ddb;color:#a78bfa;font-size:1.4rem;cursor:pointer;margin:2px auto;display:block;transition:all .2s}
+#mb.rec{background:#3b0a0a;border-color:#ef4444;color:#fca5a5}
+#mb:disabled{opacity:.35;cursor:not-allowed}
+#status{font-size:.75rem;color:#6666aa;text-align:center}
+.transcript{flex:1;overflow-y:auto;background:#080812;border:1px solid #1a1a30;border-radius:8px;padding:10px 12px;font-size:.78rem}
+.ta-q{color:#a78bfa;margin-top:8px;line-height:1.5}
+.ta-a{color:#6ee7b7;padding-left:10px;line-height:1.5}
+.left button{padding:10px;font-size:.82rem;background:#7f1d1d;border-radius:8px;margin-top:2px}
+
+.right{flex:1;overflow-y:auto;padding:24px 28px;background:#0d0d1a}
+.right h3{font-size:.78rem;color:#555580;font-weight:500;letter-spacing:.5px;text-transform:uppercase;margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #1a1a35}
+.qrow{display:flex;gap:10px;padding:13px 16px;border-radius:10px;margin-bottom:8px;border:1px solid #1a1a35;background:#0f0f20;transition:all .25s}
+.qrow.active{border-color:#5c3ddb;background:#13132b;box-shadow:0 0 0 1px #5c3ddb22}
+.qrow.answered{border-color:#16533a;background:#040f08}
+.qnum{font-size:.72rem;color:#5c3ddb;font-weight:700;min-width:22px;padding-top:3px}
+.qrow.answered .qnum{color:#22c55e}
+.qtext{font-size:.88rem;line-height:1.6;color:#ccc}
+.qrow.answered .qtext{color:#557755}
+.qtick{margin-left:auto;padding-left:8px;align-self:center;font-size:.85rem}
+</style>
+</head>
+<body>
+
+<div id="S1">
+  <h2>🎙 AI Interview Bot</h2>
+  <label>Job Description</label><input type="file" id="jd" accept=".pdf,.docx,.xlsx,.txt">
+  <label>Resume</label><input type="file" id="rv" accept=".pdf,.docx,.xlsx,.txt">
+  <label>Difficulty</label>
+  <select id="lv"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="mixed">Easy + Medium</option></select>
+  <label>Extra Questions <span style="color:#444;text-transform:none">(optional, one per line)</span></label>
+  <textarea id="mq" rows="3" placeholder="Your custom questions..."></textarea>
+  <button onclick="go()" id="sb" style="width:100%;margin-top:14px">Start Interview →</button>
+  <div id="ss"></div>
+</div>
+
+<div id="S2">
+  <div class="layout">
+    <div class="left">
+      <h3>🎙 AI Interview Bot</h3>
+      <div>
+        <div style="font-size:.65rem;color:#444;letter-spacing:.5px;margin-bottom:5px">CURRENT QUESTION</div>
+        <div id="cur-q">—</div>
+      </div>
+      <div id="prog-wrap"><div id="prog"></div></div>
+      <button id="mb" onclick="mic()">🎙</button>
+      <div id="status">—</div>
+      <div class="transcript" id="tr"><div style="color:#333">Transcript appears here...</div></div>
+      <button onclick="stop()">⏹ Stop & Download PDF</button>
+    </div>
+    <div class="right">
+      <h3 id="qtitle">Questions</h3>
+      <div id="qlist"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let qs=[],idx=0,ok=false,r=null,on=false;
+
+function initR(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){alert("Use Chrome or Edge.");return null;}
+  const x=new SR();x.lang="en-US";x.interimResults=false;
+  x.onstart=()=>{on=true;document.getElementById("mb").className="rec";document.getElementById("mb").textContent="⏹";document.getElementById("status").textContent="🎙 Listening...";};
+  x.onresult=e=>submit(e.results[0][0].transcript);
+  x.onerror=e=>{on=false;resetMic();document.getElementById("status").textContent=e.error==="not-allowed"?"⛔ Allow mic in browser":"Error: "+e.error;};
+  x.onend=()=>{on=false;resetMic();};
+  return x;
+}
+
+function resetMic(){document.getElementById("mb").className="";document.getElementById("mb").textContent="🎙";}
+function mic(){if(!r)r=initR();if(!r)return;on?r.stop():r.start();}
+
+function highlight(i){
+  document.querySelectorAll(".qrow").forEach((el,j)=>el.classList.toggle("active",j===i&&!el.classList.contains("answered")));
+  document.getElementById("cur-q").textContent=qs[i]||"—";
+  document.getElementById("prog").style.width=((i/qs.length)*100)+"%";
+  document.getElementById("status").textContent=`Q${i+1} of ${qs.length} — press 🎙 to answer`;
+  document.querySelector(`#qrow-${i}`)?.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+
+async function submit(ans){
+  ok=true;if(on){r.stop();on=false;}
+  document.getElementById("mb").disabled=true;
+  const tr=document.getElementById("tr");
+  [["ta-q",`Q${idx+1}: ${qs[idx]}`],["ta-a",`↳ ${ans}`]].forEach(([c,t])=>{const e=document.createElement("div");e.className=c;e.textContent=t;tr.appendChild(e);tr.scrollTop=tr.scrollHeight;});
+  const row=document.querySelector(`#qrow-${idx}`);
+  row.classList.remove("active");row.classList.add("answered");row.querySelector(".qtick").textContent="✓";
+  await fetch("/answer",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({answer:ans,q_index:idx})});
+  document.getElementById("mb").disabled=false;
+  idx+1>=qs.length?done():(idx++,ok=false,highlight(idx),r&&setTimeout(()=>r.start(),400));
+}
+
+async function go(){
+  const jd=document.getElementById("jd").files[0],rv=document.getElementById("rv").files[0];
+  if(!jd||!rv){document.getElementById("ss").textContent="⚠ Upload both files.";return;}
+  const btn=document.getElementById("sb");btn.disabled=true;
+  const s=t=>document.getElementById("ss").textContent=t;
+  s("Uploading...");
+  const fd=new FormData();fd.append("jd",jd);fd.append("resume",rv);
+  if(!(await fetch("/upload",{method:"POST",body:fd})).ok){s("Upload failed.");btn.disabled=false;return;}
+  s("Generating questions...");
+  const mq=document.getElementById("mq").value.split("\n").filter(q=>q.trim()),lv=document.getElementById("lv").value;
+  const data=await(await fetch("/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({manual_questions:mq,difficulty:lv})})).json();
+  if(data.error){s("❌ "+data.error);btn.disabled=false;return;}
+  qs=data.questions;r=initR();
+  document.getElementById("qtitle").textContent=`${qs.length} Questions`;
+  document.getElementById("qlist").innerHTML=qs.map((q,i)=>`<div class="qrow" id="qrow-${i}"><div class="qnum">Q${i+1}</div><div class="qtext">${q}</div><div class="qtick"></div></div>`).join("");
+  document.getElementById("S1").style.display="none";
+  document.getElementById("S2").style.display="block";
+  highlight(0);
+}
+
+function done(){document.getElementById("cur-q").textContent="✅ Interview Complete";document.getElementById("mb").style.display="none";document.getElementById("status").textContent="Downloading...";pdf();}
+function stop(){if(on&&r)r.stop();pdf();}
+async function pdf(){
+  const b=await(await fetch("/download",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pending_question:ok?null:qs[idx]||null,pending_index:idx})})).blob();
+  const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="transcript.pdf";a.click();URL.revokeObjectURL(a.href);
+  document.getElementById("status").textContent="✅ Downloaded.";
+}
+</script>
+</body>
+</html>
